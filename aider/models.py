@@ -71,6 +71,7 @@ claude-3-sonnet-20240229
 claude-3-5-sonnet-20240620
 claude-3-5-sonnet-20241022
 claude-sonnet-4-20250514
+claude-opus-4-20250514
 """
 
 ANTHROPIC_MODELS = [ln.strip() for ln in ANTHROPIC_MODELS.splitlines() if ln.strip()]
@@ -99,6 +100,103 @@ MODEL_ALIASES = {
     "grok3": "xai/grok-3-beta",
     "optimus": "openrouter/openrouter/optimus-alpha",
 }
+
+# Metadata for models which may be missing from, or only partially described by,
+# litellm's moving model_prices_and_context_window.json.  These values mirror the
+# metadata that litellm historically shipped for these models and keep model
+# capabilities (context limits, vision support and pricing) deterministic.
+FALLBACK_MODEL_INFO = {
+    "gpt-4-32k": {
+        "max_tokens": 32768,
+        "max_input_tokens": 32768,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00006,
+        "output_cost_per_token": 0.00012,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+    },
+    "gpt-4-32k-0314": {
+        "max_tokens": 32768,
+        "max_input_tokens": 32768,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00006,
+        "output_cost_per_token": 0.00012,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+    },
+    "gpt-4-32k-0613": {
+        "max_tokens": 32768,
+        "max_input_tokens": 32768,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00006,
+        "output_cost_per_token": 0.00012,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+    },
+    "gpt-4-vision-preview": {
+        "max_tokens": 4096,
+        "max_input_tokens": 128000,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00001,
+        "output_cost_per_token": 0.00003,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_vision": True,
+    },
+    "gpt-4-1106-vision-preview": {
+        "max_tokens": 4096,
+        "max_input_tokens": 128000,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00001,
+        "output_cost_per_token": 0.00003,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_vision": True,
+    },
+    "claude-3-5-sonnet-20240620": {
+        "max_tokens": 8192,
+        "max_input_tokens": 200000,
+        "max_output_tokens": 8192,
+        "input_cost_per_token": 0.000003,
+        "output_cost_per_token": 0.000015,
+        "litellm_provider": "anthropic",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_vision": True,
+    },
+    "anthropic/claude-3-5-sonnet-20240620": {
+        "max_tokens": 8192,
+        "max_input_tokens": 200000,
+        "max_output_tokens": 8192,
+        "input_cost_per_token": 0.000003,
+        "output_cost_per_token": 0.000015,
+        "litellm_provider": "anthropic",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_vision": True,
+    },
+}
+
+
+def get_fallback_model_info(model):
+    """Return bundled metadata for models missing from litellm's remote data."""
+    if model in FALLBACK_MODEL_INFO:
+        return dict(FALLBACK_MODEL_INFO[model])
+
+    # Also handle provider-qualified spellings such as
+    # ``anthropic/claude-3-5-sonnet-20240620``.
+    bare_model = model.split("/")[-1]
+    if bare_model in FALLBACK_MODEL_INFO:
+        return dict(FALLBACK_MODEL_INFO[bare_model])
+
+    return {}
+
+
 # Model metadata loaded from resources and user's files.
 
 
@@ -226,17 +324,31 @@ class ModelInfoManager:
 
     def get_model_info(self, model):
         cached_info = self.get_model_from_cached_json_db(model)
+        fallback_info = get_fallback_model_info(model)
 
+        # Always consult litellm's bundled metadata.  The downloaded cache is a
+        # moving target and may contain only a partial entry for older models,
+        # so it cannot be trusted as the sole source of model capabilities.
         litellm_info = None
-        if litellm._lazy_module or not cached_info:
-            try:
-                litellm_info = litellm.get_model_info(model)
-            except Exception as ex:
-                if "model_prices_and_context_window.json" not in str(ex):
-                    print(str(ex))
+        try:
+            litellm_info = litellm.get_model_info(model)
+        except Exception as ex:
+            if "model_prices_and_context_window.json" not in str(ex):
+                print(str(ex))
 
-        if litellm_info:
-            return litellm_info
+        # Fill in missing fields from every available source.  litellm's
+        # bundled data takes precedence over the downloaded cache, and the
+        # bundled fallback fills any gaps left by both.
+        info = {}
+        for source in (fallback_info, cached_info, litellm_info):
+            if not source:
+                continue
+            for key, value in source.items():
+                if value is not None:
+                    info[key] = value
+
+        if info:
+            return info
 
         if not cached_info and model.startswith("openrouter/"):
             # First try using the locally cached OpenRouter model database
