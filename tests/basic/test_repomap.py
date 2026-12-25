@@ -335,6 +335,18 @@ class TestRepoMapAllLanguages(unittest.TestCase):
         self._test_language_repo_map("tsx", "tsx", "UserProps")
 
     def test_language_csharp(self):
+        # Some tree-sitter-language-pack releases ship a C# grammar built for a
+        # newer parser ABI than the tree-sitter runtime. Skip the language check
+        # when the installed combination cannot load the grammar.
+        try:
+            from grep_ast.tsl import get_parser
+
+            get_parser("csharp").parse(b"")
+        except Exception as err:
+            if "Incompatible Language version" not in str(err):
+                raise
+            self.skipTest(f"C# tree-sitter grammar is incompatible: {err}")
+
         self._test_language_repo_map("csharp", "cs", "IGreeter")
 
     def test_language_elisp(self):

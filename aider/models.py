@@ -75,6 +75,78 @@ claude-sonnet-4-20250514
 
 ANTHROPIC_MODELS = [ln.strip() for ln in ANTHROPIC_MODELS.splitlines() if ln.strip()]
 
+# LiteLLM periodically drops metadata for older model names, even though Aider
+# still supports them. Keep a small fallback so token accounting and vision
+# support continue to work when the remote/bundled model database omits them.
+MODEL_INFO_FALLBACKS = {
+    "gpt-3.5-turbo": {
+        "max_tokens": 4096,
+        "max_input_tokens": 16385,
+        "max_output_tokens": 4096,
+        "litellm_provider": "openai",
+        "mode": "chat",
+    },
+    "gpt-3.5-turbo-16k": {
+        "max_tokens": 4096,
+        "max_input_tokens": 16385,
+        "max_output_tokens": 4096,
+        "litellm_provider": "openai",
+        "mode": "chat",
+    },
+    "gpt-3.5-turbo-1106": {
+        "max_tokens": 4096,
+        "max_input_tokens": 16385,
+        "max_output_tokens": 4096,
+        "litellm_provider": "openai",
+        "mode": "chat",
+    },
+    "gpt-4": {
+        "max_tokens": 4096,
+        "max_input_tokens": 8192,
+        "max_output_tokens": 4096,
+        "litellm_provider": "openai",
+        "mode": "chat",
+    },
+    "gpt-4-0613": {
+        "max_tokens": 4096,
+        "max_input_tokens": 8192,
+        "max_output_tokens": 4096,
+        "litellm_provider": "openai",
+        "mode": "chat",
+    },
+    "gpt-4-32k": {
+        "max_tokens": 4096,
+        "max_input_tokens": 32768,
+        "max_output_tokens": 4096,
+        "litellm_provider": "openai",
+        "mode": "chat",
+    },
+    "gpt-4-vision-preview": {
+        "max_tokens": 4096,
+        "max_input_tokens": 128000,
+        "max_output_tokens": 4096,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_vision": True,
+    },
+    "gpt-4-1106-vision-preview": {
+        "max_tokens": 4096,
+        "max_input_tokens": 128000,
+        "max_output_tokens": 4096,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_vision": True,
+    },
+    "claude-3-5-sonnet-20240620": {
+        "max_tokens": 8192,
+        "max_input_tokens": 200000,
+        "max_output_tokens": 8192,
+        "litellm_provider": "anthropic",
+        "mode": "chat",
+        "supports_vision": True,
+    },
+}
+
 # Mapping of model aliases to their canonical names
 MODEL_ALIASES = {
     # Claude models
@@ -235,21 +307,23 @@ class ModelInfoManager:
                 if "model_prices_and_context_window.json" not in str(ex):
                     print(str(ex))
 
-        if litellm_info:
-            return litellm_info
+        info = litellm_info or cached_info
 
-        if not cached_info and model.startswith("openrouter/"):
+        if not info and model.startswith("openrouter/"):
             # First try using the locally cached OpenRouter model database
             openrouter_info = self.openrouter_manager.get_model_info(model)
             if openrouter_info:
-                return openrouter_info
+                info = openrouter_info
 
             # Fallback to legacy web-scraping if the API cache does not contain the model
-            openrouter_info = self.fetch_openrouter_model_info(model)
-            if openrouter_info:
-                return openrouter_info
+            if not info:
+                info = self.fetch_openrouter_model_info(model)
 
-        return cached_info
+        fallback_info = MODEL_INFO_FALLBACKS.get(model)
+        if fallback_info:
+            info = {**fallback_info, **(info or {})}
+
+        return info or cached_info or {}
 
     def fetch_openrouter_model_info(self, model):
         """
