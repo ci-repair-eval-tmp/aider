@@ -272,6 +272,7 @@ class RepoMap:
             parser = get_parser(lang)
         except Exception as err:
             print(f"Skipping file {fname}: {err}")
+            yield from self._get_tags_raw_fallback(fname, rel_fname)
             return
 
         query_scm = get_scm_fname(lang)
@@ -342,6 +343,63 @@ class RepoMap:
                 kind="ref",
                 line=-1,
             )
+
+    def _get_tags_raw_fallback(self, fname, rel_fname):
+        """Extract definition tags with Pygments when tree-sitter is unavailable.
+
+        A grammar built for a newer tree-sitter ABI can fail to load against the
+        pinned runtime.  Rather than dropping the file from the repo map entirely,
+        fall back to lightweight, token-based definition discovery.
+        """
+        code = self.io.read_text(fname)
+        if not code:
+            return
+
+        try:
+            lexer = guess_lexer_for_filename(fname, code)
+        except Exception:
+            return
+
+        definition_keywords = {
+            "class",
+            "interface",
+            "struct",
+            "enum",
+            "record",
+            "delegate",
+            "namespace",
+            "def",
+            "function",
+            "func",
+            "fn",
+            "sub",
+            "procedure",
+            "type",
+            "trait",
+            "impl",
+            "object",
+            "module",
+        }
+
+        line = 0
+        prev_keyword = None
+        for token_type, value in lexer.get_tokens(code):
+            if token_type in Token.Name and value:
+                if token_type in (Token.Name.Class, Token.Name.Function) or prev_keyword:
+                    yield Tag(
+                        rel_fname=rel_fname,
+                        fname=fname,
+                        name=value,
+                        kind="def",
+                        line=line,
+                    )
+                prev_keyword = None
+            elif token_type in Token.Keyword:
+                prev_keyword = value if value in definition_keywords else None
+            elif value.strip():
+                prev_keyword = None
+
+            line += value.count("\n")
 
     def get_ranked_tags(
         self, chat_fnames, other_fnames, mentioned_fnames, mentioned_idents, progress=None

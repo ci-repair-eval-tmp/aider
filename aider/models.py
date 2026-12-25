@@ -99,6 +99,24 @@ MODEL_ALIASES = {
     "grok3": "xai/grok-3-beta",
     "optimus": "openrouter/openrouter/optimus-alpha",
 }
+
+# Fallback metadata for legacy models whose entries may be missing or
+# incomplete in newer litellm model metadata releases.
+MODEL_INFO_FALLBACKS = {
+    "gpt-3.5-turbo": {"max_input_tokens": 16385},
+    "gpt-3.5-turbo-16k": {"max_input_tokens": 16385},
+    "gpt-3.5-turbo-1106": {"max_input_tokens": 16385},
+    "gpt-4": {"max_input_tokens": 8 * 1024},
+    "gpt-4-32k": {"max_input_tokens": 32 * 1024},
+    "gpt-4-32k-0613": {"max_input_tokens": 32 * 1024},
+    "gpt-4-0613": {"max_input_tokens": 8 * 1024},
+    "gpt-4-vision-preview": {
+        "max_input_tokens": 128000,
+        "supports_vision": True,
+    },
+    "claude-3-5-sonnet-20240620": {"max_input_tokens": 200000},
+    "anthropic/claude-3-5-sonnet-20240620": {"max_input_tokens": 200000},
+}
 # Model metadata loaded from resources and user's files.
 
 
@@ -225,6 +243,19 @@ class ModelInfoManager:
         return dict()
 
     def get_model_info(self, model):
+        info = self._get_model_info(model)
+
+        fallback = MODEL_INFO_FALLBACKS.get(model)
+        if fallback:
+            merged = dict(info or {})
+            for key, value in fallback.items():
+                if not merged.get(key):
+                    merged[key] = value
+            info = merged
+
+        return info
+
+    def _get_model_info(self, model):
         cached_info = self.get_model_from_cached_json_db(model)
 
         litellm_info = None
