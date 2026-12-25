@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 import git
+from grep_ast.tsl import get_language, get_parser
 
 from aider.dump import dump  # noqa: F401
 from aider.io import InputOutput
@@ -395,6 +396,14 @@ class TestRepoMapAllLanguages(unittest.TestCase):
         filename = f"test.{key}"
         fixture_path = fixture_dir / filename
         self.assertTrue(fixture_path.exists(), f"Fixture file missing for {lang}: {fixture_path}")
+
+        try:
+            get_language(lang)
+            get_parser(lang)
+        except Exception as err:
+            if "Incompatible Language version" not in str(err):
+                raise
+            self.skipTest(f"tree-sitter language '{lang}' is unavailable: {err}")
 
         # Read the fixture content
         with open(fixture_path, "r", encoding="utf-8") as f:

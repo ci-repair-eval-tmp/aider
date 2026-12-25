@@ -148,11 +148,24 @@ class ModelInfoManager:
         self.cache_file = self.cache_dir / "model_prices_and_context_window.json"
         self.content = None
         self.local_model_metadata = {}
+        self._load_bundled_model_metadata()
         self.verify_ssl = True
         self._cache_loaded = False
 
         # Manager for the cached OpenRouter model database
         self.openrouter_manager = OpenRouterModelManager()
+
+    def _load_bundled_model_metadata(self):
+        try:
+            metadata_path = importlib.resources.files("aider.resources").joinpath(
+                "model-metadata.json"
+            )
+            model_metadata = json5.loads(metadata_path.read_text())
+        except Exception:
+            return
+
+        if model_metadata:
+            self.local_model_metadata.update(model_metadata)
 
     def set_verify_ssl(self, verify_ssl):
         self.verify_ssl = verify_ssl
@@ -225,6 +238,10 @@ class ModelInfoManager:
         return dict()
 
     def get_model_info(self, model):
+        local_info = self.local_model_metadata.get(model)
+        if local_info:
+            return local_info
+
         cached_info = self.get_model_from_cached_json_db(model)
 
         litellm_info = None
