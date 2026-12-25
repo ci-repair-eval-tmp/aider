@@ -154,6 +154,18 @@ class ModelInfoManager:
         # Manager for the cached OpenRouter model database
         self.openrouter_manager = OpenRouterModelManager()
 
+        # Bundled metadata keeps model info stable even when the upstream
+        # litellm data changes or a model is removed from it.
+        try:
+            resource = importlib.resources.files("aider.resources").joinpath(
+                "model-metadata.json"
+            )
+            bundled_metadata = json5.loads(resource.read_text())
+            if bundled_metadata:
+                self.local_model_metadata.update(bundled_metadata)
+        except Exception:
+            pass
+
     def set_verify_ssl(self, verify_ssl):
         self.verify_ssl = verify_ssl
         if hasattr(self, "openrouter_manager"):
@@ -235,8 +247,15 @@ class ModelInfoManager:
                 if "model_prices_and_context_window.json" not in str(ex):
                     print(str(ex))
 
+        # Merge litellm's data with our own metadata, letting explicitly
+        # registered/bundled metadata take precedence over litellm.
+        info = {}
         if litellm_info:
-            return litellm_info
+            info.update(litellm_info)
+        if cached_info:
+            info.update(cached_info)
+        if info:
+            return info
 
         if not cached_info and model.startswith("openrouter/"):
             # First try using the locally cached OpenRouter model database
