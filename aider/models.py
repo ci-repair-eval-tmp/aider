@@ -138,7 +138,7 @@ with importlib.resources.open_text("aider.resources", "model-settings.yml") as f
 
 class ModelInfoManager:
     MODEL_INFO_URL = (
-        "https://raw.githubusercontent.com/BerriAI/litellm/main/"
+        "https://raw.githubusercontent.com/BerriAI/litellm/v1.68.1/"
         "model_prices_and_context_window.json"
     )
     CACHE_TTL = 60 * 60 * 24  # 24 hours
