@@ -136,6 +136,57 @@ with importlib.resources.open_text("aider.resources", "model-settings.yml") as f
         MODEL_SETTINGS.append(ModelSettings(**model_settings_dict))
 
 
+LEGACY_MODEL_METADATA = {
+    "gpt-4-32k": {
+        "max_tokens": 4096,
+        "max_input_tokens": 32768,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00006,
+        "output_cost_per_token": 0.00012,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_tool_choice": True,
+    },
+    "gpt-4-vision-preview": {
+        "max_tokens": 4096,
+        "max_input_tokens": 128000,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00001,
+        "output_cost_per_token": 0.00003,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_vision": True,
+        "supports_tool_choice": True,
+    },
+    "claude-3-5-sonnet-20240620": {
+        "max_tokens": 8192,
+        "max_input_tokens": 200000,
+        "max_output_tokens": 8192,
+        "input_cost_per_token": 0.000003,
+        "output_cost_per_token": 0.000015,
+        "litellm_provider": "anthropic",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_vision": True,
+        "supports_assistant_prefill": True,
+        "supports_prompt_caching": True,
+    },
+}
+
+
+def _load_default_model_metadata():
+    with importlib.resources.open_text("aider.resources", "model-metadata.json") as f:
+        metadata = json5.load(f)
+    for model, info in LEGACY_MODEL_METADATA.items():
+        metadata.setdefault(model, info)
+    return metadata
+
+
+DEFAULT_MODEL_METADATA = _load_default_model_metadata()
+
+
 class ModelInfoManager:
     MODEL_INFO_URL = (
         "https://raw.githubusercontent.com/BerriAI/litellm/main/"
@@ -147,7 +198,7 @@ class ModelInfoManager:
         self.cache_dir = Path.home() / ".aider" / "caches"
         self.cache_file = self.cache_dir / "model_prices_and_context_window.json"
         self.content = None
-        self.local_model_metadata = {}
+        self.local_model_metadata = dict(DEFAULT_MODEL_METADATA)
         self.verify_ssl = True
         self._cache_loaded = False
 
@@ -225,6 +276,10 @@ class ModelInfoManager:
         return dict()
 
     def get_model_info(self, model):
+        local_info = self.local_model_metadata.get(model)
+        if local_info:
+            return local_info
+
         cached_info = self.get_model_from_cached_json_db(model)
 
         litellm_info = None
