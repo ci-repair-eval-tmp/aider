@@ -225,18 +225,25 @@ class ModelInfoManager:
         return dict()
 
     def get_model_info(self, model):
-        cached_info = self.get_model_from_cached_json_db(model)
+        # Explicitly registered/packaged metadata always wins.
+        local_info = self.local_model_metadata.get(model)
+        if local_info:
+            return local_info
 
+        # Prefer the metadata bundled with the pinned litellm release over the
+        # unpinned upstream copy that is cached from the network. The remote
+        # copy may drop metadata for older models, which breaks model info.
         litellm_info = None
-        if litellm._lazy_module or not cached_info:
-            try:
-                litellm_info = litellm.get_model_info(model)
-            except Exception as ex:
-                if "model_prices_and_context_window.json" not in str(ex):
-                    print(str(ex))
+        try:
+            litellm_info = litellm.get_model_info(model)
+        except Exception as ex:
+            if "model_prices_and_context_window.json" not in str(ex):
+                print(str(ex))
 
         if litellm_info:
             return litellm_info
+
+        cached_info = self.get_model_from_cached_json_db(model)
 
         if not cached_info and model.startswith("openrouter/"):
             # First try using the locally cached OpenRouter model database
