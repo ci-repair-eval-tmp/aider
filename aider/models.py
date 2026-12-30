@@ -99,6 +99,47 @@ MODEL_ALIASES = {
     "grok3": "xai/grok-3-beta",
     "optimus": "openrouter/openrouter/optimus-alpha",
 }
+
+# Deterministic fallback metadata for legacy models that are no longer present
+# in upstream model metadata feeds.
+DEFAULT_MODEL_METADATA = {
+    "gpt-4-32k": {
+        "max_tokens": 32768,
+        "max_input_tokens": 32768,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00006,
+        "output_cost_per_token": 0.00012,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+    },
+    "gpt-4-vision-preview": {
+        "max_tokens": 4096,
+        "max_input_tokens": 128000,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00001,
+        "output_cost_per_token": 0.00003,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_vision": True,
+    },
+    "claude-3-5-sonnet-20240620": {
+        "max_tokens": 8192,
+        "max_input_tokens": 200000,
+        "max_output_tokens": 8192,
+        "input_cost_per_token": 0.000003,
+        "output_cost_per_token": 0.000015,
+        "litellm_provider": "anthropic",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_prompt_caching": True,
+        "supports_response_schema": True,
+        "supports_tool_choice": True,
+        "supports_vision": True,
+    },
+}
+
 # Model metadata loaded from resources and user's files.
 
 
@@ -147,7 +188,9 @@ class ModelInfoManager:
         self.cache_dir = Path.home() / ".aider" / "caches"
         self.cache_file = self.cache_dir / "model_prices_and_context_window.json"
         self.content = None
-        self.local_model_metadata = {}
+        self.local_model_metadata = {
+            name: info.copy() for name, info in DEFAULT_MODEL_METADATA.items()
+        }
         self.verify_ssl = True
         self._cache_loaded = False
 
