@@ -99,6 +99,42 @@ MODEL_ALIASES = {
     "grok3": "xai/grok-3-beta",
     "optimus": "openrouter/openrouter/optimus-alpha",
 }
+# Metadata for legacy models which may not be present in newer versions of
+# litellm's model cost map. These values keep those models usable.
+LEGACY_MODEL_METADATA = {
+    "gpt-4-32k": {
+        "max_tokens": 4096,
+        "max_input_tokens": 32768,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00006,
+        "output_cost_per_token": 0.00012,
+        "litellm_provider": "openai",
+        "mode": "chat",
+    },
+    "gpt-4-vision-preview": {
+        "max_tokens": 4096,
+        "max_input_tokens": 128000,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00001,
+        "output_cost_per_token": 0.00003,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_vision": True,
+    },
+    "claude-3-5-sonnet-20240620": {
+        "max_tokens": 8192,
+        "max_input_tokens": 200000,
+        "max_output_tokens": 8192,
+        "input_cost_per_token": 0.000003,
+        "output_cost_per_token": 0.000015,
+        "litellm_provider": "anthropic",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_vision": True,
+    },
+}
+
+
 # Model metadata loaded from resources and user's files.
 
 
@@ -147,9 +183,21 @@ class ModelInfoManager:
         self.cache_dir = Path.home() / ".aider" / "caches"
         self.cache_file = self.cache_dir / "model_prices_and_context_window.json"
         self.content = None
-        self.local_model_metadata = {}
+        self.local_model_metadata = dict(LEGACY_MODEL_METADATA)
         self.verify_ssl = True
         self._cache_loaded = False
+
+        # Load the model metadata bundled with aider. This keeps model
+        # information available even when litellm or the remote cache omits a
+        # legacy model. User supplied metadata is loaded later and overrides
+        # these values.
+        try:
+            with importlib.resources.open_text(
+                "aider.resources", "model-metadata.json"
+            ) as f:
+                self.local_model_metadata.update(json5.load(f))
+        except (OSError, ValueError):
+            pass
 
         # Manager for the cached OpenRouter model database
         self.openrouter_manager = OpenRouterModelManager()
@@ -225,6 +273,13 @@ class ModelInfoManager:
         return dict()
 
     def get_model_info(self, model):
+        # Local metadata (bundled with aider or supplied by the user) is
+        # authoritative and must not be shadowed once litellm has been lazily
+        # imported by an earlier Model instance.
+        local_info = self.local_model_metadata.get(model)
+        if local_info:
+            return local_info
+
         cached_info = self.get_model_from_cached_json_db(model)
 
         litellm_info = None
