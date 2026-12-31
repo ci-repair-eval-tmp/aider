@@ -228,7 +228,11 @@ class ModelInfoManager:
         cached_info = self.get_model_from_cached_json_db(model)
 
         litellm_info = None
-        if litellm._lazy_module or not cached_info:
+        # Prefer the litellm version pinned by the project over the remote
+        # cache, which tracks litellm's `main` branch and can drift (dropping
+        # legacy models and fields). Explicit local metadata
+        # (eg --model-metadata-file) still takes precedence.
+        if litellm._lazy_module or model not in self.local_model_metadata:
             try:
                 litellm_info = litellm.get_model_info(model)
             except Exception as ex:
