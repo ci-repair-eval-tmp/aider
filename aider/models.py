@@ -136,6 +136,56 @@ with importlib.resources.open_text("aider.resources", "model-settings.yml") as f
         MODEL_SETTINGS.append(ModelSettings(**model_settings_dict))
 
 
+# Metadata for legacy models that recent litellm releases/remote data may omit.
+LEGACY_MODEL_INFO = {
+    "gpt-4-32k": {
+        "max_tokens": 4096,
+        "max_input_tokens": 32768,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00006,
+        "output_cost_per_token": 0.00012,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_tool_choice": True,
+    },
+    "gpt-4-0613": {
+        "max_tokens": 4096,
+        "max_input_tokens": 8192,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00003,
+        "output_cost_per_token": 0.00006,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_tool_choice": True,
+    },
+    "gpt-4-vision-preview": {
+        "max_tokens": 4096,
+        "max_input_tokens": 128000,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00001,
+        "output_cost_per_token": 0.00003,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_vision": True,
+    },
+    "claude-3-5-sonnet-20240620": {
+        "max_tokens": 8192,
+        "max_input_tokens": 200000,
+        "max_output_tokens": 8192,
+        "input_cost_per_token": 0.000003,
+        "output_cost_per_token": 0.000015,
+        "litellm_provider": "anthropic",
+        "mode": "chat",
+        "supports_vision": True,
+        "supports_function_calling": True,
+        "supports_assistant_prefill": True,
+        "supports_prompt_caching": True,
+    },
+}
+
+
 class ModelInfoManager:
     MODEL_INFO_URL = (
         "https://raw.githubusercontent.com/BerriAI/litellm/main/"
@@ -225,6 +275,10 @@ class ModelInfoManager:
         return dict()
 
     def get_model_info(self, model):
+        local_info = self.local_model_metadata.get(model) or LEGACY_MODEL_INFO.get(model)
+        if local_info:
+            return local_info
+
         cached_info = self.get_model_from_cached_json_db(model)
 
         litellm_info = None
