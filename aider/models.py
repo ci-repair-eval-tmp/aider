@@ -135,6 +135,49 @@ with importlib.resources.open_text("aider.resources", "model-settings.yml") as f
     for model_settings_dict in model_settings_list:
         MODEL_SETTINGS.append(ModelSettings(**model_settings_dict))
 
+# Metadata for legacy models that litellm's model cost map no longer describes.
+LEGACY_MODEL_METADATA = {
+    "gpt-4-32k": {
+        "max_tokens": 4096,
+        "max_input_tokens": 32768,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00006,
+        "output_cost_per_token": 0.00012,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+    },
+    "gpt-4-vision-preview": {
+        "max_tokens": 4096,
+        "max_input_tokens": 128000,
+        "max_output_tokens": 4096,
+        "input_cost_per_token": 0.00001,
+        "output_cost_per_token": 0.00003,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_vision": True,
+    },
+    "claude-3-5-sonnet-20240620": {
+        "max_tokens": 8192,
+        "max_input_tokens": 200000,
+        "max_output_tokens": 8192,
+        "input_cost_per_token": 0.000003,
+        "output_cost_per_token": 0.000015,
+        "cache_creation_input_token_cost": 0.00000375,
+        "cache_read_input_token_cost": 0.0000003,
+        "litellm_provider": "anthropic",
+        "mode": "chat",
+        "supports_function_calling": True,
+        "supports_vision": True,
+        "supports_assistant_prefill": True,
+        "supports_pdf_input": True,
+        "supports_prompt_caching": True,
+        "supports_response_schema": True,
+        "supports_tool_choice": True,
+    },
+}
+
 
 class ModelInfoManager:
     MODEL_INFO_URL = (
@@ -150,6 +193,15 @@ class ModelInfoManager:
         self.local_model_metadata = {}
         self.verify_ssl = True
         self._cache_loaded = False
+
+        # Load the model metadata bundled with aider, so it is available even when
+        # Model objects are created without going through aider.main().
+        with importlib.resources.open_text("aider.resources", "model-metadata.json") as f:
+            self.local_model_metadata.update(json5.loads(f.read()))
+
+        # Fill in metadata for legacy models that litellm's model cost map has dropped.
+        for model_name, model_info in LEGACY_MODEL_METADATA.items():
+            self.local_model_metadata.setdefault(model_name, model_info)
 
         # Manager for the cached OpenRouter model database
         self.openrouter_manager = OpenRouterModelManager()
@@ -236,7 +288,7 @@ class ModelInfoManager:
                     print(str(ex))
 
         if litellm_info:
-            return litellm_info
+            return self._apply_local_model_metadata(model, litellm_info)
 
         if not cached_info and model.startswith("openrouter/"):
             # First try using the locally cached OpenRouter model database
@@ -250,6 +302,15 @@ class ModelInfoManager:
                 return openrouter_info
 
         return cached_info
+
+    def _apply_local_model_metadata(self, model, info):
+        """Let bundled/user model metadata override third-party model info."""
+        local_info = self.local_model_metadata.get(model)
+        if not local_info:
+            return info
+        merged_info = dict(info)
+        merged_info.update(local_info)
+        return merged_info
 
     def fetch_openrouter_model_info(self, model):
         """
