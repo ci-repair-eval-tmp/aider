@@ -137,8 +137,9 @@ with importlib.resources.open_text("aider.resources", "model-settings.yml") as f
 
 
 class ModelInfoManager:
+    # Keep the downloaded metadata in sync with the pinned litellm release.
     MODEL_INFO_URL = (
-        "https://raw.githubusercontent.com/BerriAI/litellm/main/"
+        "https://raw.githubusercontent.com/BerriAI/litellm/v1.68.1/"
         "model_prices_and_context_window.json"
     )
     CACHE_TTL = 60 * 60 * 24  # 24 hours
@@ -236,6 +237,12 @@ class ModelInfoManager:
                     print(str(ex))
 
         if litellm_info:
+            if cached_info:
+                # Prefer the cached/local metadata (including user overrides),
+                # but retain any fields that only litellm knows about.
+                merged_info = dict(litellm_info)
+                merged_info.update(cached_info)
+                return merged_info
             return litellm_info
 
         if not cached_info and model.startswith("openrouter/"):
